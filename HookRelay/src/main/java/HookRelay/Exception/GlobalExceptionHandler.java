@@ -2,6 +2,7 @@ package HookRelay.Exception;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -57,6 +58,36 @@ public class GlobalExceptionHandler {
                 HttpStatus.BAD_REQUEST.value(),
                 "Validation Failed",
                 message
+        );
+    }
+
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    public ApiErrorResponse handleDataIntegrity(DataIntegrityViolationException ex) {
+        String errorId = "err_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+        log.warn("[{}] Data integrity violation: {}", errorId, ex.getMostSpecificCause().getMessage());
+
+        return new ApiErrorResponse(
+                errorId,
+                Instant.now().toString(),
+                HttpStatus.CONFLICT.value(),
+                "Conflict",
+                "Duplicate or conflicting resource"
+        );
+    }
+
+    @ExceptionHandler(Exception.class)
+    @ResponseStatus(HttpStatus.INTERNAL_SERVER_ERROR)
+    public ApiErrorResponse handleUnexpected(Exception ex) {
+        String errorId = "err_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+        log.error("[{}] Unexpected error", errorId, ex);
+
+        return new ApiErrorResponse(
+                errorId,
+                Instant.now().toString(),
+                HttpStatus.INTERNAL_SERVER_ERROR.value(),
+                "Internal Server Error",
+                "An unexpected error occurred"
         );
     }
 }

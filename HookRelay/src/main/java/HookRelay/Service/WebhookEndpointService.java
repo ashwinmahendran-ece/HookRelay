@@ -4,22 +4,21 @@ import HookRelay.DTOs.CreateEndpointRequest;
 import HookRelay.DTOs.CreateEndpointResponse;
 import HookRelay.Entity.WebhookEndpoint;
 import HookRelay.Repository.WebhookEndpointRepository;
-import jakarta.transaction.Transactional;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.net.InetAddress;
 import java.net.URI;
 import java.net.UnknownHostException;
 import java.security.SecureRandom;
-import java.time.Instant;
 import java.util.HexFormat;
 import java.util.UUID;
 
 @Service
 public class WebhookEndpointService {
 
-    private static final int MIN_TIMEOUT_MS = 1000;
+    private static final int MIN_TIMEOUT_MS = 500;
     private static final int MAX_TIMEOUT_MS = 30000;
     private static final int MIN_MAX_ATTEMPTS = 1;
     private static final int MAX_MAX_ATTEMPTS = 10;
@@ -35,15 +34,10 @@ public class WebhookEndpointService {
         this.requireHttps = requireHttps;
     }
 
-    @Transactional
     public CreateEndpointResponse createEndpoint(CreateEndpointRequest createEndpointRequest) {
         String rawUrl = createEndpointRequest.targetUrl().trim();
         URI targetUri = parseAndValidateUri(rawUrl);
         validateNotInternalAddress(targetUri.getHost());
-
-        if (webhookEndpointRepository.existsByTenantIdAndTargetUrl(createEndpointRequest.tenantId(), rawUrl)) {
-            throw new IllegalArgumentException("Webhook endpoint already registered for this tenant and target URL");
-        }
 
         int timeoutMs = createEndpointRequest.timeoutMs() != null ? createEndpointRequest.timeoutMs() : 5000;
         int maxAttempts = createEndpointRequest.maxAttempts() != null ? createEndpointRequest.maxAttempts() : 6;
@@ -55,21 +49,26 @@ public class WebhookEndpointService {
             throw new IllegalArgumentException("maxAttempts must be between " + MIN_MAX_ATTEMPTS + " and " + MAX_MAX_ATTEMPTS);
         }
 
+        return persistEndpoint(createEndpointRequest.tenantId(), rawUrl, timeoutMs, maxAttempts);
+    }
+
+    @Transactional
+    protected CreateEndpointResponse persistEndpoint(String tenantId, String rawUrl, int timeoutMs, int maxAttempts) {
+        if (webhookEndpointRepository.existsByTenantIdAndTargetUrl(tenantId, rawUrl)) {
+            throw new IllegalArgumentException("Webhook endpoint already registered for this tenant and target URL");
+        }
+
         String id = "ep_" + UUID.randomUUID().toString().replace("-", "");
         String signingSecret = generateSigningSecret();
-        boolean active = true;
-        Instant now = Instant.now();
 
         WebhookEndpoint endpoint = new WebhookEndpoint();
         endpoint.setId(id);
-        endpoint.setTenantId(createEndpointRequest.tenantId());
+        endpoint.setTenantId(tenantId);
         endpoint.setTargetUrl(rawUrl);
         endpoint.setSigningSecret(signingSecret);
-        endpoint.setActive(active);
+        endpoint.setActive(true);
         endpoint.setTimeoutMs(timeoutMs);
         endpoint.setMaxAttempts(maxAttempts);
-        endpoint.setCreatedAt(now);
-        endpoint.setUpdatedAt(now);
 
         WebhookEndpoint saved = webhookEndpointRepository.save(endpoint);
 

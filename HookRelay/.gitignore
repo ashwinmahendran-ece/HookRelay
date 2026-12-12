@@ -1,6 +1,6 @@
-HELP.md
+../HELP.md
 target/
-.mvn/wrapper/maven-wrapper.jar
+HookRelay/.mvn/wrapper/maven-wrapper.jar
 !**/src/main/**/target/
 !**/src/test/**/target/
 
@@ -32,4 +32,4 @@ build/
 ### VS Code ###
 .vscode/
 
-src/main/resources/application.properties
+/src/main/resources/application.properties
